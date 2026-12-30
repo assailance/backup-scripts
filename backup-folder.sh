@@ -10,7 +10,7 @@ ENV_TEMP_FILE=""
 BACKUP_DIR=""
 BACKUP_PATH=""
 
-export -n TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGE_RECIPIENT
+export -n TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGE_PUBLIC_KEY
 
 # ANSI color codes
 readonly COLOR_RESET="\033[0m"
@@ -114,9 +114,9 @@ create_env() {
   TELEGRAM_CHAT_ID="$chat_id"
 
   # Get age public key
-  if [[ -z "${AGE_RECIPIENT:-}" ]]; then
-    input "Enter the age public key (optional): " AGE_RECIPIENT || true
-    vars+=(AGE_RECIPIENT)
+  if [[ -z "${AGE_PUBLIC_KEY:-}" ]]; then
+    input "Enter the age public key (optional): " AGE_PUBLIC_KEY || true
+    vars+=(AGE_PUBLIC_KEY)
     validate_env
   fi
 
@@ -154,7 +154,7 @@ load_env() {
 
   if [[ -f "$ENV_FILE" ]]; then
     while read -r line || [[ -n "$line" ]]; do
-      if [[ "$line" =~ ^(export[[:space:]]+)?(TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|AGE_RECIPIENT)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      if [[ "$line" =~ ^(export[[:space:]]+)?(TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|AGE_PUBLIC_KEY)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
         name="${BASH_REMATCH[2]}"
         value="${BASH_REMATCH[3]%$'\r'}"
         value="${value%%[[:space:]]#*}"
@@ -188,14 +188,14 @@ validate_env() {
     exit 1
   fi
 
-  if [[ -n "${AGE_RECIPIENT:-}" ]]; then
+  if [[ -n "${AGE_PUBLIC_KEY:-}" ]]; then
     if ! command -v age > /dev/null; then
       error "Install age to encrypt backups"
       exit 1
     fi
 
-    if [[ ! "$AGE_RECIPIENT" =~ ^age1[a-z0-9]+$ ]] ||
-      ! age -r "$AGE_RECIPIENT" < /dev/null > /dev/null; then
+    if [[ ! "$AGE_PUBLIC_KEY" =~ ^age1[a-z0-9]+$ ]] ||
+      ! age -r "$AGE_PUBLIC_KEY" < /dev/null > /dev/null; then
       error "Invalid age public key!"
       exit 1
     fi
@@ -226,9 +226,9 @@ validate_args() {
 
 # Creating & cleanup backup
 encrypt_backup() {
-  if [[ -n "${AGE_RECIPIENT:-}" ]]; then
+  if [[ -n "${AGE_PUBLIC_KEY:-}" ]]; then
     info "Encrypting backup..."
-    age -r "$AGE_RECIPIENT"
+    age -r "$AGE_PUBLIC_KEY"
   else
     cat
   fi
@@ -238,7 +238,7 @@ create_archive() {
   local timestamp archive_name
 
   timestamp="$(date '+%Y-%m-%d_%H-%M-%S')"
-  archive_name="${BACKUP_NAME// /_}_${timestamp}.tar.gz${AGE_RECIPIENT:+.age}"
+  archive_name="${BACKUP_NAME// /_}_${timestamp}.tar.gz${AGE_PUBLIC_KEY:+.age}"
   BACKUP_PATH="${BACKUP_DIR}/${archive_name}"
 
   info "Creating archive ${BACKUP_PATH}..."

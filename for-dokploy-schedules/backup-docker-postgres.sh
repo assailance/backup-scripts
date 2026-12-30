@@ -7,8 +7,8 @@ umask 077
 # Environment. Uncomment and fill in only the values missing from the job.
 # TELEGRAM_BOT_TOKEN="$(< /run/secrets/telegram_bot_token)"
 # TELEGRAM_CHAT_ID='...'
-# AGE_RECIPIENT='age1...'
-export -n TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGE_RECIPIENT
+# AGE_PUBLIC_KEY='age1...'
+export -n TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGE_PUBLIC_KEY
 
 # Global constants
 readonly TOOLS_IMAGE="local/dokploy-backup-tools:1"
@@ -65,7 +65,7 @@ run_tool() {
 validate_env() {
   local name
 
-  for name in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGE_RECIPIENT; do
+  for name in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGE_PUBLIC_KEY; do
     if [[ -z "${!name:-}" ]]; then
       error "Environment variable $name is not set"
       exit 1
@@ -80,8 +80,8 @@ validate_env() {
     error "Invalid Telegram chat ID"
     exit 1
   fi
-  if [[ ! "$AGE_RECIPIENT" =~ ^age1[a-z0-9]+$ ]]; then
-    error "AGE_RECIPIENT must be an age public key"
+  if [[ ! "$AGE_PUBLIC_KEY" =~ ^age1[a-z0-9]+$ ]]; then
+    error "AGE_PUBLIC_KEY must be an age public key"
     exit 1
   fi
 
@@ -153,7 +153,7 @@ encrypt_backup() {
   local code=0
   BACKUP_PATH="$(mktemp /tmp/dokploy-backup.XXXXXXXXXX)"
 
-  create_backup | run_tool age --encrypt -r "$AGE_RECIPIENT" |
+  create_backup | run_tool age --encrypt -r "$AGE_PUBLIC_KEY" |
     head -c "$((MAX_BYTES + 1))" > "$BACKUP_PATH" || code=$?
 
   BACKUP_BYTES="$(stat -c %s "$BACKUP_PATH")"
