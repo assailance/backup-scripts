@@ -51,13 +51,10 @@ backup-docker-volume.sh pg-data
 backup-docker-volume.sh random-volume  # Docker volume does not exist: random-volume
 ```
 
-> [!WARNING]
-> When this script is executed **inside another Docker container**, there is an important limitation to be aware of.
+> [!NOTE]
+> The script saves the **backup** to a temporary file, sends it to **Telegram** and removes the file.
 >
-> By default, the backup archive is created **on the host filesystem**.
-> If the script itself is running inside a container, it **will not have access to the host filesystem**, and therefore **will not be able to send the created backup file to Telegram**.
->
-> To avoid this issue, you can use a **streaming approach**.
+> You can also send the **backup** directly to Telegram **without creating a temporary file**.
 >
 > Example **implementation**:
 >
@@ -67,17 +64,17 @@ backup-docker-volume.sh random-volume  # Docker volume does not exist: random-vo
 >   local timestamp archive_name size caption
 >
 >   timestamp="$(date '+%Y-%m-%d_%H-%M-%S')"
->   archive_name="${VOLUME_NAME// /_}_${timestamp}.tar.gz"
+>   archive_name="${VOLUME_NAME// /_}_${timestamp}.tar.gz${AGE_PUBLIC_KEY:+.age}"
 >
 >   size="$(
->     docker run --rm \
+>     docker run --rm --log-driver none \
 >       -v "${VOLUME_NAME}:/data:ro" \
 >       alpine \
->       sh -c 'tar -cz -C /data . | wc -c'
+>       tar -czf - -C /data . | encrypt_backup | wc -c
 >   )"
 >   info "Backup size: $size"
 >
->   info "Creating and sending archive from Docker volume ${VOLUME_NAME}..."
+>   info "Creating and sending backup of Docker volume ${VOLUME_NAME}..."
 >
 >   caption="$(cat <<EOF
 > 🟢 <b>Docker volume</b> backup completed <b>successfully</b>.
@@ -87,10 +84,10 @@ backup-docker-volume.sh random-volume  # Docker volume does not exist: random-vo
 > EOF
 > )"
 >
->   if ! docker run --rm \
->    -v "${VOLUME_NAME}:/data:ro" \
+>   if ! docker run --rm --log-driver none \
+>     -v "${VOLUME_NAME}:/data:ro" \
 >     alpine \
->     tar -cz -C /data . | \
+>     tar -czf - -C /data . | encrypt_backup | \
 >   curl -sS -X POST \
 >     "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
 >     -F chat_id="$TELEGRAM_CHAT_ID" \
@@ -131,6 +128,39 @@ backup-docker-postgres.sh <postgres_container> <db_name> <db_user>
 ```bash
 backup-docker-postgres.sh 5cee88979da6 my-database my-user
 backup-docker-postgres.sh random-name db user  # Docker container does not exist: random-name
+```
+
+## ⚙️ Environment variables
+
+You can set the **environment variables** in advance or specify them in the **.env** file next to the scripts.
+
+```bash
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+AGE_PUBLIC_KEY=
+```
+
+If the **bot token** or **chat ID** is missing, the script will **automatically** ask you to enter it and save it to the **.env** file.
+Enter the **public key** (age) to **encrypt** your backups or leave **AGE_PUBLIC_KEY** empty to create backups without encryption.
+
+## 🔐 Backup encryption
+
+The scripts use [**age**](https://github.com/FiloSottile/age) to **encrypt** backups.
+
+To generate a **key pair**, run the following command on your computer.
+
+```bash
+age-keygen -o ~/backup-key.txt
+```
+
+Specify the **public key** printed by the command in **AGE_PUBLIC_KEY**.
+Keep the **private key** (`~/backup-key.txt`) in a safe place.
+
+To **decrypt** a backup, specify the **private key** and the **backup file**.
+
+```bash
+age -d -i ~/backup-key.txt -o backup.tar.gz backup.tar.gz.age
+age -d -i ~/backup-key.txt -o backup.sql backup.sql.age
 ```
 
 ## 🖼️ Other images
