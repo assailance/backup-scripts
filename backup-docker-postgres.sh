@@ -237,12 +237,30 @@ create_backup() {
 
   info "Creating PostgreSQL dump from container ${CONTAINER_NAME}..."
 
+  # 1. pg_dump: back up one database.
   if ! docker exec "$CONTAINER_NAME" \
     pg_dump --no-password -U "$POSTGRES_USER" "$DATABASE_NAME" | encrypt_backup > "$BACKUP_PATH"
   then
     error "PostgreSQL dump failed"
     return 1
   fi
+
+  # 2. pg_dumpall: back up all databases, roles and tablespaces.
+  # if ! docker exec "$CONTAINER_NAME" \
+  #   pg_dumpall --no-password -U "$POSTGRES_USER" -l "$DATABASE_NAME" | encrypt_backup > "$BACKUP_PATH"
+  # then
+  #   error "PostgreSQL dump failed"
+  #   return 1
+  # fi
+
+  # 3. pg_dumpall: drop matching objects before recreating them during restore.
+  # if ! docker exec "$CONTAINER_NAME" \
+  #   pg_dumpall --clean --if-exists --no-password \
+  #     -U "$POSTGRES_USER" -l "$DATABASE_NAME" | encrypt_backup > "$BACKUP_PATH"
+  # then
+  #   error "PostgreSQL dump failed"
+  #   return 1
+  # fi
 
   success "Dump successfully completed: $BACKUP_PATH"
 }
